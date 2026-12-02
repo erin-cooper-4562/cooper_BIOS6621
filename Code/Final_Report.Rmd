@@ -1,0 +1,564 @@
+---
+title: "BIOS 6621 Final Report"
+author: "Erin Cooper"
+date: "2026-11-29"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+library(gtsummary)
+library(tidyverse)
+library(glue)
+library(flextable)
+library(kableExtra)
+library(caret)
+library(dplyr)
+library(VIM)
+library(car)
+library(lmtest)
+set_flextable_defaults(fonts_ignore=TRUE)
+```
+
+```{r load_dataframe, echo = FALSE}
+#===============================================================================
+#loads in dataframe
+df <- read.csv(here::here("DataRaw", "BIOS6621_Guth_data.csv"))
+#View(df)
+#ncol(df)
+```
+
+## AI Usage Disclaimer
+Google Gemini was used to help create code to format tables/create tables. StackOverflow, Reddit, and other online resources were also used to help with coding. 
+
+## Introduction
+
+Students in medicine from underrepresented backgrounds (URM) such as American Indian/Alaska Native, Hispanic, Vietnamese, Black/African American, and Native Hawaiian, have experienced bias that has negatively impacted their ability to succeed in medicine. This bias has been observed in USMLE scores, as well as clerkship scores previously. This prospective cohort study aims to determine if pre-clinical Objective Structured Clinical Skills Examination (OSCE) scores for students who are URM are different from students who don’t fall under that category. This study will focus on physical exam and communication exam OSCE scores for these students, but will also include their anonymously graded medical doctor scores. In addition, to confirm the results of previous studies, this study will examine whether students who are URM will have, on average, different USMLE scores than students who are not URM. Finally, this study will examine whether students who are URM will have, on average, different clerkship scores than students who are not URM
+
+## Methods
+
+### Study Design
+
+Data were collected on 52 variables from the University of the Colorado School of Medicine (CUSOM) for the graduating class of 2020 over the course of two years. These variables include information pertaining to race, gender, and grades on various types of exams.  
+
+## Data
+
+```{r select_data, echo = FALSE}
+#===============================================================================
+#selects columns of interest from dataframe
+select_df <- df %>% select(ResearchID, ends_with("Final_Course_Grade"), "gender", "URM", "STEP1_ExamScore", "STEP2CK_ExamScore", ends_with("CommScore"), ends_with("PhysExamScore"), ends_with("MedDocScore"))
+#colnames(df)
+
+#recodes columns of interest for easier data visualization
+#recodes 0 in URM as non-URM student, 1 as URM, and 3 as unknown
+select_df <- select_df %>% mutate(URM = dplyr::recode(URM, `0` = "Not URM Student", `1` = "URM Student", `3` = "Decline to Respond"))
+#recodes F in gender as female, and M as male
+select_df <- select_df %>% mutate(gender = ifelse(gender == "F", "Female", "Male"))
+#for all clerkship scores, recodes 0 as fail, 1 as pass, 2 as high pass, 3 as honors, and 9 as pass with remediation
+select_df <- select_df %>% mutate(across(.cols = ends_with("Final_Course_Grade"), .fns = function(x) dplyr::recode(x, `0` = "Fail", `1` = "Pass", `2` = "High Pass", `3` = "Honors", `9` = "Pass with remediation")))
+
+#View(select_df)
+```
+
+
+```{r, check_NA, echo = FALSE}
+#===============================================================================
+#checks for which columns have highest % NA values
+na_df <- as.data.frame(colMeans(is.na(select_df[,c("AAC_Final_Course_Grade", "RCC_Final_Course_Grade")])))
+#View(na_df)
+#colnames(na_df)<- "Percent Missingness"
+#kable(na_df)
+#confirms that the AAC_Final_Course_Grade values and the RCC_Final_Course_Grade values are not missing at random.
+#is.na(df$AAC_Final_Course_Grade) == is.na(df$RCC_Final_Course_Grade)
+```
+
+```{r, check_NA_OSCE_comm, echo = FALSE}
+#===============================================================================
+#stratifies dataframe based off of whether or not P1SprBates_commscore is missing
+select_df <- select_df %>% mutate(missing_comm_OSCE = ifelse(is.na(P1SprBates_CommScore), "Missing Comm OSCE", "Not Missing Comm OSCE"))
+
+#select_df %>% tbl_summary(include = c("AAC_Final_Course_Grade", "RCC_Final_Course_Grade"), by = missing_comm_OSCE) %>%  modify_caption("Data stratified by missing vs. non-missing comm OSCE scores for P1") %>% as_flex_table() %>% set_table_properties("autofit")
+```
+
+```{r, check_data, echo = FALSE}
+#===============================================================================
+#creates columns containing information about which students are missing information for each OSCE score
+#creates dataframes for each OSCE score
+comm_df <- select_df %>% select(ends_with("CommScore"))
+phys_df <- select_df %>% select(ends_with("PhysExamScore"))
+meddoc_df <- select_df %>% select(ends_with("MedDocScore"))
+
+#creates columns summing number of missing values per row for each separate dataframe
+comm_df$comm_NA <- rowSums(is.na(comm_df))
+#view(comm_df)
+phys_df$phys_NA <- rowSums(is.na(phys_df))
+#view(phys_df)
+meddoc_df$med_NA <- rowSums(is.na(meddoc_df))
+#view(meddoc_df)
+
+#creates a new column indicating if the summation is greater than 1, or less than or equal to 1. (1 if greater, 0 if less than)
+comm_df <- comm_df %>% mutate(comm_bin = ifelse(comm_NA > 1, "2+ missing OSCE communication scores", "<= 1 missing OSCE communication scores"))
+phys_df <- phys_df %>% mutate(phys_bin = ifelse(phys_NA > 1, "2+ missing OSCE physical scores", "<= 1 missing OSCE physical scores"))
+meddoc_df <- meddoc_df %>% mutate(med_bin = ifelse(med_NA > 1, "2+ missing OSCE medical doctor scores", "<= 1 missing OSCE medical doctor scores"))
+
+#adds the binary variable to a copy of the original dataframe indicating if an individual is missing 2 or more OSCE scores, or is missing 1 or fewer OSCE scores
+OSCE_vis_df <- select_df 
+OSCE_vis_df <- OSCE_vis_df %>% select(-c("AAC_Final_Course_Grade", "RCC_Final_Course_Grade", "missing_comm_OSCE"))
+OSCE_vis_df$comm_bin <- comm_df$comm_bin
+OSCE_vis_df$phys_bin <- phys_df$phys_bin
+OSCE_vis_df$med_bin <- meddoc_df$med_bin 
+
+view(OSCE_vis_df)
+```
+
+There are 199 students included in the original dataset, and the dataset itself was collected from different sources, and combined using the student ID numbers.
+
+To begin data cleaning, most of the variables in the original dataset were excluded. Of the 52 original variables, the following were selected to answer the research questions of interest: all clerkship final course grades (ordinal categorical), gender (categorical), URM (0 not URM, 1 URM) as specified by Dr. Guth (categorical), USMLE Step 1 and 2 scores (continuous), and OSCE scores for the physical exam, communication exam, and the medical doctor exam across years 1 and 2 (continuous).
+
+Upon examination of the data, it appeared that the data has NMAR (not missing at random) values. It was observed that the AAC and RCC final clerkship grades were missing nearly 90% of their data, see appendix Figure 1. In addition, these columns are missing data in the exact same locations, which implies some pattern to their missingness. This stands in contrast to the rest of the data, which has approximately 20% missingness, or less, on a column by column basis.
+
+When the data set was stratified based off of whether or not an individual had a missing vs. non-missing OSCE communication score data for P1 spring, it was observed that the individuals who were not missing their communication OSCE data were missing almost all of their AAC_Final_Course_Grade and RCC_Final_Course_Grade scores, see appendix Figure 2. A reasonable explanation for this pattern in missingness is that two separate data sets were combined into this current data set, where some students were missing their AAC and RCC clinical grade scores, but had their OSCE scores in one of the data sets. Due to the high percentage of missing data in the AAC and RCC columns, they will be omitted from further statistical analysis.
+
+While there was some clear pattern for both the AAC and RCC clinical grade scores, there also appears
+to be some pattern to the missingness for the OSCE scores since there are rows of missing data for these
+columns. To investigate whether these entire rows appear to be missing at random, or whether there is some
+relationship between who is missing the data, and who is not, tables describing the data stratified
+based off of whether or not an individual had 2+ missing scores vs. 1 or fewer missing scores for each OSCE exam type was created. This was done because the PI indicated that this would satisfy his needs for this analysis. 
+
+```{r determining_patterns, echo = FALSE}
+#===============================================================================
+#creates a visualization of OSCE communication scores stratified by whether or not an individual had 2+ missing scores vs. 1 or fewer missing scores
+
+#OSCE_vis_df %>% tbl_summary(by = comm_bin, type = list(c(P1SprBates_CommScore, P2FallRamos_CommScore, P2SpringSnelling_CommScore, P2FallRamos_PhysExamScore) ~ "continuous"), include = -c(phys_bin, med_bin)) %>%  modify_caption("Data stratified by 2+ missing vs. <=1 missing communication OSCE scores across year 1 and 2") %>% as_flex_table() %>% set_table_properties("autofit")
+```
+
+```{r determining_patterns_2, echo = FALSE}
+#===============================================================================
+#creates a visualization of OSCE physical scores stratified by whether or not an individual had 2+ missing scores vs. 1 or fewer missing scores
+
+#OSCE_vis_df %>% tbl_summary( by = phys_bin, type = list(c(P1SprBates_CommScore, P2FallRamos_CommScore, P2SpringSnelling_CommScore, P2FallRamos_PhysExamScore) ~ "continuous")) %>%  modify_caption("Data stratified by 2+ missing vs. <=1 missing physical OSCE scores across year 1 and 2") %>% as_flex_table() %>% set_table_properties("autofit")
+```
+
+```{r determining_patterns_3, echo = FALSE}
+#===============================================================================
+#creates a visualization of OSCE medical doctor scores stratified by whether or not an individual had 2+ missing scores vs. 1 or fewer missing scores
+
+#OSCE_vis_df %>% tbl_summary( by = med_bin, type = list(c(P1SprBates_CommScore, P2FallRamos_CommScore, P2SpringSnelling_CommScore, P2FallRamos_PhysExamScore) ~ "continuous")) %>%  modify_caption("Data stratified by 2+ missing vs. <=1 missing medical doctor OSCE scores across year 1 and 2") %>% as_flex_table() %>% set_table_properties("autofit")
+```
+
+Based off Figures 3-5 presented in the appendix, the missing OSCE scores (e.g. those with 2+ missing scores for each type of exam) can be dropped since it does not appear, across the dataset, that there is some significant trend in the scores between people with vs. without this data. Variation between those with vs. without OSCE scores can be attributed to the difference in sample sizes for those with vs. without OSCE scores, or random chance. Therefore, while entire rows are missing, the reason why those rows are missing does seem to be at random. For the URM variable, 7 individuals declined to answer whether or not they identify as URM. Because these individuals are not being investigated in this analysis, their rows can also be dropped.
+
+Finally, because each OSCE exam type is allowed to vary in number of rows according to whether or not an individual has 2+ missing scores, or <= 1 scores, 3 separate datasets were created to answer the primary research question in this analysis. In these datasets, only the OSCE score of interest, URM, and gender were included. For each dataset, individuals with 2+ missing scores were dropped. After dropping these rows, and other rows mentioned previously, the communication OSCE exam dataset, and the physical OSCE exam dataset both dropped an equal number of rows, with an overall `r per_comm`% reduction in size from the original dataset (n = `r comm_n`). The medical doctor OSCE exam dataset had a smaller reduction in size equal to `r per_med`% (n = `r med_n`). This reduction in size for any of the datasets is not ideal, but given that the data missingness appears to be random, it should not significantly bias the results, but can result in a loss of power. To create a dependent variable for future analyses, the average of each type of OSCE score over time will be calculated for each student in each of the three datasets. See figure 6 below for a summary of the dataset pertaining to communication scores. See Figures 7-8 in the appendix for a summary of the dataset pertaining to the physical and medical doctor OSCE exam scores. 
+
+```{r, echo = FALSE}
+#===============================================================================
+#creates the 3 separate dataframes needed for this analysis
+drop_NA_comm <- OSCE_vis_df %>% filter(URM != "Declined to Respond") %>% filter(comm_bin == "<= 1 missing OSCE communication scores") %>% select(ends_with("CommScore"), gender, URM)
+comm_n <- nrow(drop_NA_comm)
+per_comm <- ((nrow(OSCE_vis_df) - nrow(drop_NA_comm))/nrow(OSCE_vis_df))*100 
+
+drop_NA_phys <- OSCE_vis_df %>% filter(URM != "Declined to Respond") %>% filter(phys_bin == "<= 1 missing OSCE physical scores")  %>% select(ends_with("PhysExamScore"), gender, URM)
+phys_n <- nrow(drop_NA_phys)
+per_phys <- ((nrow(OSCE_vis_df) - nrow(drop_NA_phys))/nrow(OSCE_vis_df))*100
+
+drop_NA_med <- OSCE_vis_df %>% filter(URM != "Declined to Respond") %>% filter(med_bin == "<= 1 missing OSCE medical doctor scores") %>% select(ends_with("MedDocScore"), gender, URM)
+med_n <- nrow(drop_NA_med) 
+per_med <- ((nrow(OSCE_vis_df) - nrow(drop_NA_med))/nrow(OSCE_vis_df))*100
+```
+
+```{r, echo = FALSE}
+#===============================================================================
+#calculates the averaged communication, physical, and medical doctor scores which will be used in future analyses. 
+drop_NA_comm$OSCE_comm_exam_avg <- rowMeans(drop_NA_comm[,1:5], na.rm=TRUE)
+
+drop_NA_phys$OSCE_phys_exam_avg <- rowMeans(drop_NA_phys[,1:6], na.rm=TRUE)
+
+drop_NA_med$OSCE_med_exam_avg <- rowMeans(drop_NA_med[,1:4], na.rm=TRUE)
+```
+
+```{r, echo = FALSE}
+#===============================================================================
+#creates a visualization of the communication OSCE dataset
+drop_NA_comm %>% tbl_summary( by = URM, type = list(c(P1SprBates_CommScore, P2FallRamos_CommScore, P2SpringSnelling_CommScore) ~ "continuous")) %>%  modify_caption("Data stratified by URM status for the communication OSCE exam score") %>% as_flex_table() %>% set_table_properties("autofit")
+```
+```{r, echo = FALSE}
+#===============================================================================
+#creates a visualization of the physical OSCE dataset
+
+#drop_NA_phys %>% tbl_summary( by = URM, type = list(c(P2FallRamos_PhysExamScore) ~ "continuous")) %>%  modify_caption("Data stratified by URM status for the physical OSCE exam score") %>% as_flex_table() %>% set_table_properties("autofit")
+```
+
+```{r, echo = FALSE}
+#===============================================================================
+#creates a visualization of the medical doctor OSCE dataset
+
+#drop_NA_med %>% tbl_summary( by = URM, type = list(c(P1SprBates_MedDocScore) ~ "continuous")) %>%  modify_caption("Data stratified by URM status for the physical OSCE exam score") %>% as_flex_table() %>% set_table_properties("autofit")
+```
+
+For the secondary research question, "Do students who are URM have, on average, different USMLE scores than students who are not URM, controlling for gender?", a 4th dataset was created. This dataset contained step1 and step2 USMLE scores, as well as gender and URM. When all rows with missing values, and unknown URM status were dropped, this resulted in a `r per_USMLE` reduction in the size of the overall dataset (n = `r nrow(USMLE_clean)`). Seeing as how this is a very small reduction in the overall size of the dataset, no further considerations for data missingness must be completed. See Figure 9 below for a summary of this dataset.
+
+```{r, echo = FALSE}
+#===============================================================================
+#creates the dataframe for the secondary question listed above
+USMLE_df <- OSCE_vis_df %>% select(STEP1_ExamScore, STEP2CK_ExamScore, URM, gender)
+USMLE_clean <- na.omit(USMLE_df)
+USMLE_clean <- USMLE_clean %>% filter(URM != "Declined to Respond")
+
+per_USMLE <- ((nrow(USMLE_df) - nrow(USMLE_clean))/nrow(USMLE_clean))*100
+#per_USMLE
+#creates a visualization of the USMLE dataset
+USMLE_clean %>% tbl_summary( by = URM ) %>%  modify_caption("Data stratified by URM status for the USMLE Step1 and Step2 scores") %>% as_flex_table() %>% set_table_properties("autofit")
+```
+
+For the secondary research question, "Do students who are URM have, on average, different clerkship scores than students who are not URM, controlling for gender?", a 5th dataset was created. In this dataset, all the clerkship final grades were included, along with URM status, and gender from the original dataset. After removing all rows with missing values, and rows with undefined URM status, this resulted in an `r per_clerk` reduction in the overall dataset size. This is not usable for statistical analysis. Because of this, and the fact that each column has approximately 20% or less missing data, imputation seems like a viable route. Based off the following paper: "A comparison of imputation methods for categorical data", by Shaheen et al. using k nearest neighbors (KNN) imputation appears to be a valid way to do this type of imputation. For this report, k=5 was used as the tuning parameter for KNN imputation, since it is the default for this method. The "Knn impute using categorical variables with Caret package" from GeeksforGeeks was used as a reference for coding KNN imputation in R. 
+
+```{r, echo = FALSE}
+#===============================================================================
+#creates dataset for 5th question
+clerk_df <- OSCE_vis_df %>% select(ends_with("Final_Course_Grade"), URM, gender)
+clerk_clean <- na.omit(clerk_df)
+clerk_clean <- clerk_clean %>% filter(URM != "Declined to Respond")
+
+
+per_clerk <- ((nrow(clerk_df) - nrow(clerk_clean))/nrow(clerk_df))*100
+#per_clerk
+#colMeans(is.na(clerk_df)) * 100
+
+#implements k-nearest neighbors imputation
+final_clerk <- kNN(clerk_df)
+
+#checks that the imputation ran smoothly
+#sum(is.na(final_clerk)) 
+
+#drops columns that were added to note which values were imputed
+final_clerk <- final_clerk %>% select(-ends_with("_imp")) %>% filter(URM != "Declined to Respond")
+#view(final_clerk)
+```
+Post imputation, the percent missingness of the overall dataset = 0%, and there is a total of 199 rows. See Figure 10 below for a summary of this dataset.
+
+```{r, echo = FALSE}
+#===============================================================================
+#creates data visualization of the clerkship grades
+final_clerk %>% tbl_summary( by = URM, type = list(c(MSK_Final_Course_Grade) ~ "categorical")) %>%  modify_caption("Data stratified by URM status for the clerkship scores") %>% as_flex_table() %>% set_table_properties("autofit")
+
+view(final_clerk)
+```
+```{r, echo = FALSE}
+#===============================================================================
+#colnames(final_df)
+#creates dataframes for the following data visualizations of the clerkship grades
+
+CPC_df <- final_clerk %>% select(CPC_Final_Course_Grade, URM)
+CPC_df_final <- CPC_df %>% group_by(CPC_Final_Course_Grade) %>% count(URM) %>% mutate(percentage = round((n / sum(n)), digits = 3))
+
+EC_df <- final_clerk %>% select(EC_Final_Course_Grade, URM)
+EC_df_final <- EC_df %>% group_by(EC_Final_Course_Grade) %>% count(URM) %>% mutate(percentage = round((n / sum(n)), digits = 3))
+
+HAC_df <- final_clerk %>% select(HAC_Final_Course_Grade, URM)
+HAC_df_final <- HAC_df %>% group_by(HAC_Final_Course_Grade) %>% count(URM) %>% mutate(percentage = round((n / sum(n)), digits = 3))
+
+ICAC_df <- final_clerk %>% select(ICAC_Final_Course_Grade, URM)
+ICAC_df_final <- ICAC_df %>% group_by(ICAC_Final_Course_Grade) %>% count(URM) %>% mutate(percentage = round((n / sum(n)), digits = 3))
+
+MSK_df <- final_clerk %>% select(MSK_Final_Course_Grade, URM)
+MSK_df_final <- MSK_df %>% group_by(MSK_Final_Course_Grade) %>% count(URM) %>% mutate(percentage = round((n / sum(n)), digits = 3))
+
+NC_df <- final_clerk %>% select(NC_Final_Course_Grade, URM)
+NC_df_final <- NC_df %>% group_by(NC_Final_Course_Grade) %>% count(URM) %>% mutate(percentage = round((n / sum(n)), digits = 3))
+
+OBG_df <- final_clerk %>% select(OBG_Final_Course_Grade, URM)
+OBG_df_final <- OBG_df %>% group_by(OBG_Final_Course_Grade) %>% count(URM) %>% mutate(percentage = round((n / sum(n)), digits = 3))
+
+OPC_df <- final_clerk %>% select(OPC_Final_Course_Grade, URM)
+OPC_df_final <- OPC_df %>% group_by(OPC_Final_Course_Grade) %>% count(URM) %>% mutate(percentage = round((n / sum(n)), digits = 3))
+
+PC_df <- final_clerk %>% select(PC_Final_Course_Grade, URM)
+PC_df_final <- PC_df %>% group_by(PC_Final_Course_Grade) %>% count(URM) %>% mutate(percentage = round((n / sum(n)), digits = 3))
+```
+
+```{r, echo = FALSE}
+#===============================================================================
+#creates data visualizations of the clerkship grade HAC
+par(mfrow = c(1,2))
+ggplot(data = final_clerk, aes(x = factor(HAC_Final_Course_Grade), fill = factor(URM)))+geom_bar()+labs(title = "HAC Final Course Grade vs. URM Students Count")+scale_fill_discrete(name = "URM Student Identification", labels = c("Not URM", "URM", "Decline to Respond"))
+
+ggplot(data = HAC_df_final, aes(x=factor(HAC_Final_Course_Grade), y=percentage, fill = factor(URM))) +
+  geom_bar(position = "fill", stat = "identity",color='black',width=0.9) +
+  scale_y_continuous(labels = scales::percent) +
+  geom_text(aes(label = paste0(percentage*100,"%")), 
+  position = position_stack(vjust = 0.5), size = 2) + labs(title = "HAC Final Course Grade vs. URM Student Identification Percentage\n per Course Grade")+ scale_fill_discrete(name = "URM Student Identification", labels = c("Not URM", "URM", "Decline to Respond"))
+```
+
+As can be seen from the bar charts above, as well as some of the bar charts presented in the appendix, URM students tend to make up a smaller proportion, or percentage, of "honors" students, which is represented as 3 for final course grades. In addition, they tend to make up a larger proportion of "passing" students, which is represented as 1 for clinical grades. However, from these bar charts, it is difficult to say whether these observed differences are significant between URM and non-URM students. In addition, this trend does not hold for all of the clerkship grades as presented in the appendix.
+
+```{r, echo = FALSE}
+#===============================================================================
+par(mfrow = c(1,2))
+ggplot(data = USMLE_clean, aes(x = factor(URM), y = STEP1_ExamScore))+geom_boxplot()+labs(title = "STEP1 Exam Score vs. URM Identification")
+ggplot(data = USMLE_clean, aes(x = factor(URM), y = STEP2CK_ExamScore))+geom_boxplot()+labs(title = "STEP2 Exam Score vs. URM Identification")
+```
+
+From the box plots presented above, it appears that students who identify as URM tend to have lower STEP1 and STEP2 exam scores. However, similar to above, further analysis must be conducted to determine if this is significant.
+
+```{r, echo = FALSE}
+#===============================================================================
+par(mfrow = c(1,2))
+ggplot(data = drop_NA_phys, aes(x = factor(URM), y = OSCE_phys_exam_avg))+geom_boxplot()+labs(title = "Average OSCE Physical Exam Score vs. URM Identification")
+
+ggplot(data = drop_NA_comm, aes(x = factor(URM), y = OSCE_comm_exam_avg))+geom_boxplot()+labs(title = "Average OSCE Communication Exam Score vs. URM Identification")
+
+ggplot(data = drop_NA_med, aes(x = factor(URM), y = OSCE_med_exam_avg))+geom_boxplot()+labs(title = "Average OSCE Medical Doctor Exam Score vs. URM Identification")
+```
+
+From the box plots presented above, it appears that students who identify as URM tend to have slightly lower OSCE scores across all versions of the OSCE test. 
+
+
+## Statistical Methods
+
+At the beginning of this report, several research questions of interest were posed:
+
+Are pre-clinical Objective Structured Clinical Skills Examination (OSCE) scores for URM students different from students who are not URM?
+
+Do URM students have, on average, different USMLE scores than students who are not URM?
+
+Do URM students have different clerkship scores than students who are not URM?
+
+To test the first question, linear regression seems to be a good choice since we are interested in the relationship between a continuous outcome and categorical predictors. To do this, 2 models will be fit using the averages of the physical exam scores over time as the outcome for one, and the averages of the communication score over time as the outcome for the other. The primary predictor used in this model will be a categorical variable describing whether a student is URM. In addition, gender will be included as a covariate to confirm that there is no gender-based bias. These two linear regressions will be grouped together, and a family-wise error rate (FWER) correction will be applied to the both of them, such as the Bonferroni correction. 
+
+To test the second question, linear regression also seems to be a good choice here since we are interested in the relationship between a continuous outcome and categorical predictors. To do this, 2 models will be fit using the USMLE Step 1 scores as the outcome for one, and the USMLE step 2 scores as the outcome for the other. The primary predictor will be the categorical URM variable, and a covariate will be the categorical gender variable. Similar to before, a FWER correction will also be applied to this family of tests. 
+
+Finally, to test the third question, a new model will be used. Since both the URM variable, and the clerkship scores are categorical outcomes, a linear regression method cannot be used here. Instead, binary logistic regression appears to be a good choice, where the outcome is whether or not a student is URM, and the predictors are the levels of the final course clerkship grades, as well as gender. Since many Wald tests are being conducted here, another FWER correction will be applied to all predictors of URM in this model. This will significantly decrease the power of these tests, since many will be conducted to test this question. Unfortunately, it does not seem appropriate to summarize these variables into means for each student since they are categorical and ordinal, and the difference between "pass", "high pass" and "honors" may not be the same between each variable. Additionally, because the MSK and EC variables have almost no variability in terms of the overall grades between URM and non-URM students, e.g. all students received the same score, these variables cannot be used in a logistic regression. This is because R drops the first level of every categorical variable. Since these two variables don't have another level, or only have 1 observation in another level, they do not seem appropriate to use in this type of model.
+
+## Results
+
+## Discussion
+
+
+## Testing Model Assumptions/Running the Models
+
+Assumptions for linear regression:
+
+- Errors (residuals) are normally distributed
+
+- Equal variances (homoscedasticity)
+
+- Linearity
+
+- Independence
+
+### STEP1 USMLE Linear Regression
+
+```{r, echo = FALSE}
+#colnames(final_df)
+step1_lm <- lm(STEP1_ExamScore ~ factor(URM) + factor(gender), data = USMLE_clean)
+summary(step1_lm)
+plot(step1_lm, which = 1)
+plot(step1_lm, which = 2)
+hist(resid(step1_lm))
+#AIC(step1_lm)
+```
+From the above plots, the assumptions for linear regression have mostly been met. There appears to be no heteroscedasticity, or issues with linearity. However, the histogram of the residuals appears to be skewed. A transformation of the dependent variable should help to address this issue. 
+
+### STEP2 USMLE Linear Regression
+
+```{r, echo = FALSE}
+step2_lm <- lm(STEP2CK_ExamScore ~ factor(URM) + factor(gender), data = USMLE_clean)
+summary(step2_lm)
+plot(step2_lm, which = 1)
+plot(step2_lm, which = 2)
+hist(resid(step2_lm))
+```
+Based off the above plots, it appears that all assumptions for linear regression have been met for modeling STEP2 USMLE scores. There appears to be no issues with linearity, heteroscedasticity, or normality. 
+
+### OSCE Physical Exam Linear Regression
+
+```{r, echo = FALSE}
+OSCE_phys_lm <- lm(OSCE_phys_exam_avg ~ factor(URM) + factor(gender), data = drop_NA_phys)
+summary(OSCE_phys_lm)
+plot(OSCE_phys_lm, which = 1)
+plot(OSCE_phys_lm, which = 2)
+hist(resid(OSCE_phys_lm))
+```
+Similar to the STEP1 USMLE model, it appears that there are no issues with heteroscedasticity, or linearity, however, there does appear to be issues regarding normality of residuals for the linear regression. there is significant left skew. 
+
+### OSCE Communication Exam Linear Regression
+
+```{r, echo = FALSE}
+OSCE_comm_lm <- lm(OSCE_comm_exam_avg ~ factor(URM) + factor(gender), data = drop_NA_comm)
+summary(OSCE_comm_lm)
+plot(OSCE_comm_lm, which = 1)
+plot(OSCE_comm_lm, which = 2)
+hist(resid(OSCE_comm_lm))
+```
+Similar to the STEP1 USMLE model, it appears that there are no issues with heteroscedasticity, or linearity, for the above model, however, there does appear to be issues regarding normality of residuals. There is significant left skew. 
+
+```{r, echo = FALSE}
+OSCE_med_lm <- lm(OSCE_med_exam_avg ~ factor(URM) + factor(gender), data = drop_NA_med)
+summary(OSCE_med_lm)
+plot(OSCE_med_lm, which = 1)
+plot(OSCE_med_lm, which = 2)
+hist(resid(OSCE_med_lm))
+```
+
+For the logistic regression model, it requires few if no assumptions regarding the data. One assumption it does make, however, is that there are no issues with multicollinearity in the model of interest. As can be seen below, every VIF score for each predictor is less than 5, and therefore we should not be concerned about multicollinearity. 
+```{r, echo = FALSE}
+#colnames(final_clerk)
+log <- glm(factor(URM) ~ factor(CPC_Final_Course_Grade) + factor(HAC_Final_Course_Grade) + factor(ICAC_Final_Course_Grade) + factor(NC_Final_Course_Grade) + factor(OBG_Final_Course_Grade) + factor(OPC_Final_Course_Grade) + factor(PC_Final_Course_Grade) + factor(gender), data = final_clerk, family = binomial(link = "logit"))
+
+log_2 <- glm(factor(URM) ~ 1, data = final_clerk, family = binomial(link = "logit"))
+#summary(log)
+#summary(log_2)
+car::vif(log)
+
+#lrtest(log_2, log)
+```
+
+## Conclusion
+
+There appears to be some irregular patterns in the data with regard to missingness, however these patterns should not impact the ability to run statistical tests on the data for the variables that Dr. Guth is interested in analyzing. In addition, there appears to be trends for the USMLE, OSCE, and clerkship scores, where students who identify as URM tend to do slightly worse than their peers in terms of their grades. However, interpretation of the above models is neccessary before any further conclusions can be drawn. 
+
+## References
+
+Shaheen MZ, M., Wamala, R., & Kabano, I. H. (2023). A comparison of imputation methods for categorical data. Informatics in Medicine Unlocked, 42, 101382. https://doi.org/10.1016/j.imu.2023.101382
+
+GeeksforGeeks. (2024, July 19). Knn impute using categorical variables with Caret package. GeeksforGeeks. https://www.geeksforgeeks.org/machine-learning/knn-impute-using-categorical-variables-with-caret-package/ 
+
+## Figure Appendix
+
+```{r}
+#===============================================================================
+colnames(na_df)<- "Percent Missingness"
+kable(na_df)
+#confirms that the AAC_Final_Course_Grade values and the RCC_Final_Course_Grade values are not missing at random.
+#is.na(df$AAC_Final_Course_Grade) == is.na(df$RCC_Final_Course_Grade)
+```
+
+```{r}
+select_df <- select_df %>% mutate(missing_comm_OSCE = ifelse(is.na(P1SprBates_CommScore), "Missing Comm OSCE", "Not Missing Comm OSCE"))
+
+select_df %>% tbl_summary(include = c("AAC_Final_Course_Grade", "RCC_Final_Course_Grade"), by = missing_comm_OSCE) %>%  modify_caption("Data stratified by missing vs. non-missing comm OSCE scores for P1") %>% as_flex_table() %>% set_table_properties("autofit")
+```
+
+```{r, echo = FALSE}
+OSCE_vis_df %>% tbl_summary(by = comm_bin, type = list(c(P1SprBates_CommScore, P2FallRamos_CommScore, P2SpringSnelling_CommScore, P2FallRamos_PhysExamScore) ~ "continuous"), include = -c(phys_bin, med_bin)) %>%  modify_caption("Data stratified by 2+ missing vs. <=1 missing communication OSCE scores across year 1 and 2") %>% as_flex_table() %>% set_table_properties("autofit")
+```
+
+```{r, echo = FALSE}
+OSCE_vis_df %>% tbl_summary( by = phys_bin, type = list(c(P1SprBates_CommScore, P2FallRamos_CommScore, P2SpringSnelling_CommScore, P2FallRamos_PhysExamScore) ~ "continuous")) %>%  modify_caption("Data stratified by 2+ missing vs. <=1 missing physical OSCE scores across year 1 and 2") %>% as_flex_table() %>% set_table_properties("autofit")
+```
+
+```{r, echo = FALSE}
+OSCE_vis_df %>% tbl_summary( by = med_bin, type = list(c(P1SprBates_CommScore, P2FallRamos_CommScore, P2SpringSnelling_CommScore, P2FallRamos_PhysExamScore) ~ "continuous")) %>%  modify_caption("Data stratified by 2+ missing vs. <=1 missing medical doctor OSCE scores across year 1 and 2") %>% as_flex_table() %>% set_table_properties("autofit")
+```
+
+```{r, echo = FALSE}
+drop_NA_phys %>% tbl_summary( by = URM, type = list(c(P2FallRamos_PhysExamScore) ~ "continuous")) %>%  modify_caption("Data stratified by URM status for the physical OSCE exam score") %>% as_flex_table() %>% set_table_properties("autofit")
+```
+
+```{r, echo = FALSE}
+drop_NA_med %>% tbl_summary( by = URM, type = list(c(P1SprBates_MedDocScore) ~ "continuous")) %>%  modify_caption("Data stratified by URM status for the physical OSCE exam score") %>% as_flex_table() %>% set_table_properties("autofit")
+```
+
+
+
+
+```{r, echo = FALSE}
+#===============================================================================
+par(mfrow = c(1,2))
+ggplot(data = final_clerk, aes(x = factor(CPC_Final_Course_Grade), fill = factor(URM)))+geom_bar()+labs(title = "CPC Final Course Grade vs. URM Students Count")+scale_fill_discrete(name = "URM Student Identification", labels = c("Not URM", "URM", "Decline to Respond"))
+
+ggplot(data = CPC_df_final, aes(x=factor(CPC_Final_Course_Grade), y=percentage, fill = factor(URM))) +
+  geom_bar(position = "fill", stat = "identity",color='black',width=0.9) +
+  scale_y_continuous(labels = scales::percent) +
+  geom_text(aes(label = paste0(percentage*100,"%")), 
+  position = position_stack(vjust = 0.5), size = 2) + labs(title = "CPC Final Course Grade vs. URM Student Identification Percentage\n per Course Grade")+ scale_fill_discrete(name = "URM Student Identification", labels = c("Not URM", "URM", "Decline to Respond"))
+```
+
+```{r, echo = FALSE}
+#===============================================================================
+par(mfrow = c(1,2))
+ggplot(data = final_clerk, aes(x = factor(EC_Final_Course_Grade), fill = factor(URM)))+geom_bar()+labs(title = "EC Final Course Grade vs. URM Students Count")+scale_fill_discrete(name = "URM Student Identification", labels = c("Not URM", "URM", "Decline to Respond"))
+
+ggplot(data = EC_df_final, aes(x=factor(EC_Final_Course_Grade), y=percentage, fill = factor(URM))) +
+  geom_bar(position = "fill", stat = "identity",color='black',width=0.9) +
+  scale_y_continuous(labels = scales::percent) +
+  geom_text(aes(label = paste0(percentage*100,"%")), 
+  position = position_stack(vjust = 0.5), size = 2) + labs(title = "EC Final Course Grade vs. URM Student Identification Percentage\n per Course Grade")+ scale_fill_discrete(name = "URM Student Identification", labels = c("Not URM", "URM", "Decline to Respond"))
+```
+
+```{r, echo = FALSE}
+#===============================================================================
+par(mfrow = c(1,2))
+ggplot(data = final_clerk, aes(x = factor(ICAC_Final_Course_Grade), fill = factor(URM)))+geom_bar()+labs(title = "ICAC Final Course Grade vs. URM Students Count")+scale_fill_discrete(name = "URM Student Identification", labels = c("Not URM", "URM", "Decline to Respond"))
+
+ggplot(data = ICAC_df_final, aes(x=factor(ICAC_Final_Course_Grade), y=percentage, fill = factor(URM))) +
+  geom_bar(position = "fill", stat = "identity",color='black',width=0.9) +
+  scale_y_continuous(labels = scales::percent) +
+  geom_text(aes(label = paste0(percentage*100,"%")), 
+  position = position_stack(vjust = 0.5), size = 2) + labs(title = "ICAC Final Course Grade vs. URM Student Identification Percentage\n per Course Grade")+ scale_fill_discrete(name = "URM Student Identification", labels = c("Not URM", "URM", "Decline to Respond"))
+```
+
+```{r, echo = FALSE}
+#===============================================================================
+par(mfrow = c(1,2))
+ggplot(data = final_clerk, aes(x = factor(MSK_Final_Course_Grade), fill = factor(URM)))+geom_bar()+labs(title = "MSK Final Course Grade vs. URM Students Count")+scale_fill_discrete(name = "URM Student Identification", labels = c("Not URM", "URM", "Decline to Respond"))
+
+ggplot(data = MSK_df_final, aes(x=factor(MSK_Final_Course_Grade), y=percentage, fill = factor(URM))) +
+  geom_bar(position = "fill", stat = "identity",color='black',width=0.9) +
+  scale_y_continuous(labels = scales::percent) +
+  geom_text(aes(label = paste0(percentage*100,"%")), 
+  position = position_stack(vjust = 0.5), size = 2) + labs(title = "MSK Final Course Grade vs. URM Student Identification Percentage\n per Course Grade")+ scale_fill_discrete(name = "URM Student Identification", labels = c("Not URM", "URM", "Decline to Respond"))
+```
+
+```{r, echo = FALSE}
+#===============================================================================
+par(mfrow = c(1,2))
+ggplot(data = final_clerk, aes(x = factor(NC_Final_Course_Grade), fill = factor(URM)))+geom_bar()+labs(title = "NC Final Course Grade vs. URM Students Count")+scale_fill_discrete(name = "URM Student Identification", labels = c("Not URM", "URM", "Decline to Respond"))
+
+ggplot(data = NC_df_final, aes(x=factor(NC_Final_Course_Grade), y=percentage, fill = factor(URM))) +
+  geom_bar(position = "fill", stat = "identity",color='black',width=0.9) +
+  scale_y_continuous(labels = scales::percent) +
+  geom_text(aes(label = paste0(percentage*100,"%")), 
+  position = position_stack(vjust = 0.5), size = 2) + labs(title = "NC Final Course Grade vs. URM Student Identification Percentage\n per Course Grade")+ scale_fill_discrete(name = "URM Student Identification", labels = c("Not URM", "URM", "Decline to Respond"))
+```
+
+```{r, echo = FALSE}
+#===============================================================================
+par(mfrow = c(1,2))
+ggplot(data = final_clerk, aes(x = factor(OBG_Final_Course_Grade), fill = factor(URM)))+geom_bar()+labs(title = "OBG Final Course Grade vs. URM Students Count")+scale_fill_discrete(name = "URM Student Identification", labels = c("Not URM", "URM", "Decline to Respond"))
+
+ggplot(data = OBG_df_final, aes(x=factor(OBG_Final_Course_Grade), y=percentage, fill = factor(URM))) +
+  geom_bar(position = "fill", stat = "identity",color='black',width=0.9) +
+  scale_y_continuous(labels = scales::percent) +
+  geom_text(aes(label = paste0(percentage*100,"%")), 
+  position = position_stack(vjust = 0.5), size = 2) + labs(title = "OBG Final Course Grade vs. URM Student Identification Percentage\n per Course Grade")+ scale_fill_discrete(name = "URM Student Identification", labels = c("Not URM", "URM", "Decline to Respond"))
+
+```
+```{r, echo = FALSE}
+#===============================================================================
+par(mfrow = c(1,2))
+ggplot(data = final_clerk, aes(x = factor(OPC_Final_Course_Grade), fill = factor(URM)))+geom_bar()+labs(title = "OPC Final Course Grade vs. URM Students Count")+scale_fill_discrete(name = "URM Student Identification", labels = c("Not URM", "URM", "Decline to Respond"))
+
+ggplot(data = OPC_df_final, aes(x=factor(OPC_Final_Course_Grade), y=percentage, fill = factor(URM))) +
+  geom_bar(position = "fill", stat = "identity",color='black',width=0.9) +
+  scale_y_continuous(labels = scales::percent) +
+  geom_text(aes(label = paste0(percentage*100,"%")), 
+  position = position_stack(vjust = 0.5), size = 2) + labs(title = "OPC Final Course Grade vs. URM Student Identification Percentage\n per Course Grade")+ scale_fill_discrete(name = "URM Student Identification", labels = c("Not URM", "URM", "Decline to Respond"))
+```
+
+```{r, echo = FALSE}
+#===============================================================================
+par(mfrow = c(1,2))
+ggplot(data = final_clerk, aes(x = factor(PC_Final_Course_Grade), fill = factor(URM)))+geom_bar()+labs(title = "PC Final Course Grade vs. URM Students Count")+scale_fill_discrete(name = "URM Student Identification", labels = c("Not URM", "URM", "Decline to Respond"))
+
+ggplot(data = PC_df_final, aes(x=factor(PC_Final_Course_Grade), y=percentage, fill = factor(URM))) +
+  geom_bar(position = "fill", stat = "identity",color='black',width=0.9) +
+  scale_y_continuous(labels = scales::percent) +
+  geom_text(aes(label = paste0(percentage*100,"%")), 
+  position = position_stack(vjust = 0.5), size = 2) + labs(title = "PC Final Course Grade vs. URM Student Identification Percentage\n per Course Grade")+ scale_fill_discrete(name = "URM Student Identification", labels = c("Not URM", "URM", "Decline to Respond"))
+```
+
+
+## Code Appendix
+
+```{r, ref.label=knitr::all_labels(), tidy.opts = list(width.cutoff = 90), echo=TRUE, eval=FALSE, tidy = TRUE}
+```
