@@ -28,13 +28,13 @@ df <- read.csv(here::here("DataRaw", "BIOS6621_Guth_data.csv"))
 ```
 
 ### AI Usage Disclaimer
-Google Gemini was used to help create code to format tables/create tables.
+Google Gemini was used to help create code to format tables/create tables. Google Gemini was also used to find code to extract p-values and other coefficients efficiently from the linear models presented in this report. 
 
 ### Updates from SOW
 
 - Individuals with 2+ missing OSCE scores per OSCE score type were excluded from this analysis. Previously all students with any missing OSCE scores were excluded.
 
-- This report will not examine whether students who are URM will have, on average, different clerkship scores than students who are not URM. This is because in the previous SOW this question was examined using a binary logistic regression where the clerkship scores were used to predict the URM status, controlling for gender. This did not make logical sense, but could be used as an exploratory analysis. However, it was the only alternative to an ordinal logistic regression, which allows gender to be included as a covariate and it allows URM to predict clerkship score. In addition to issues with interpretation due to the complexity of the model, there were also issues related to the overall data composition of the clerkship score columns. For instance, the AAC and RCC final clerkship grades were missing nearly 90% of their data (see Figure 1 in the appendix). Additionally, the MSK and EC final clerkship grades had little variation in the grades (1 or 2 grade types), which makes them not useful for data analysis. Therefore, due to the difficulty of this analysis, it will be excluded from this report since it is outside of the scope of this project. 
+- This report will not examine whether students who are URM will have, on average, different clerkship scores than students who are not URM. This is because in the previous SOW this question was examined using a binary logistic regression where the clerkship scores were used to predict the URM status, controlling for gender. This did not make logical sense, but could be used as an exploratory analysis. However, it was the only alternative to an ordinal logistic regression, which allows gender to be included as a covariate and it allows URM to predict clerkship score. In addition to issues with interpretation due to the complexity of the model, there were also issues related to the overall data composition of the clerkship score columns. For instance, the AAC and RCC final clerkship grades were missing nearly 90% of their data (see Table 1 in the appendix). Additionally, the MSK and EC final clerkship grades had little variation in the grades (1 or 2 grade types), which makes them not useful for data analysis. Therefore, due to the difficulty of this analysis, it will be excluded from this report since it is outside of the scope of this project. 
 
 - Because the clerkship score research question is being excluded, all data cleaning/imputation steps previously done to the clerkship grade columns will be excluded from this report unless deemed necessary to include. 
 
@@ -119,33 +119,27 @@ OSCE_vis_df$med_bin <- meddoc_df$med_bin
 #view(OSCE_vis_df)
 ```
 
-There were 199 students included in the original dataset. The dataset was collected from different sources, and combined using the student ID numbers of the students in the study. Of the 52 original variables, the following were selected to answer the research questions of interest: all final grades for the clerkship scores (categorical), gender (categorical), URM (0 not URM, 1 URM) as specified by Dr. Guth (categorical), USMLE Step 1 and 2 scores (continuous), and OSCE scores for the physical exam, communication exam, and the medical doctor exam across years 1 and 2 (continuous).
-
-Upon examination of the data, it appeared that the data has NMAR (not missing at random) values. It was observed that the AAC and RCC final clerkship grades were missing nearly 90% of their data. See appendix Figure 1. In addition, these columns are missing data in the exact same locations, which implies some pattern to their missingness. This stands in contrast to the rest of the data, which has approximately 20% missingness, or less, on a column by column basis.
-
-It was also noticed that students missing their OSCE scores also were missing their AAC and RCC values. See appendix Figure 2. A reasonable explanation for this pattern of missingness is that two separate data sets were combined into this current data set, where some students were missing their AAC and RCC clinical grade scores, but had their OSCE scores in one of the data sets.
-
-This observation of the AAC and RCC clerkship scores led to further investigation of the missing OSCE rows. To interrogate whether these entire rows appear to be missing at random, or whether there is some relationship between who is missing the data, and who is not, tables describing the data stratified based off of whether or not an individual had 2+ missing scores vs. 1 or fewer missing scores for each OSCE exam type was created. This was done because the PI indicated that this would satisfy his needs for this analysis. 
-
 ```{r determining_patterns}
 #===============================================================================
 #creates a visualization of OSCE communication scores stratified by whether or not an individual had 2+ missing scores vs. 1 or fewer missing scores
 
-comm_table <- OSCE_vis_df %>% tbl_summary(by = comm_bin, type = list(c(P1SprBates_CommScore, P2FallRamos_CommScore, P2SpringSnelling_CommScore, P2FallRamos_PhysExamScore) ~ "continuous"), include = -c(phys_bin, med_bin)) %>%  modify_caption("Figure 3: Data stratified by 2+ missing vs. <=1 missing communication OSCE scores across year 1 and 2") %>% as_flex_table() %>% autofit() %>% width(width = 2.0)
+comm_table <- OSCE_vis_df %>% tbl_summary(by = comm_bin, type = list(c(P1SprBates_CommScore, P2FallRamos_CommScore, P2SpringSnelling_CommScore, P2FallRamos_PhysExamScore) ~ "continuous"), include = -c(phys_bin, med_bin), label = list(CPC_Final_Course_Grade ~ "CPC Final Course Grade", EC_Final_Course_Grade ~ "EC Final Course Grade", HAC_Final_Course_Grade ~ "HAC Final Course Grade", ICAC_Final_Course_Grade ~ "ICAC Final Course Grade", MSK_Final_Course_Grade ~ "MSK Final Course Grade", NC_Final_Course_Grade ~ "NC Final Course Grade", OBG_Final_Course_Grade ~ "OBG Final Course Grade", OPC_Final_Course_Grade ~ "OPC Final Course Grade", PC_Final_Course_Grade ~ "PC Final Course Grade", gender ~ "Gender", STEP1_ExamScore ~ "STEP1 Exam Score", STEP2CK_ExamScore ~ "STEP2 Exam Score", P1SprBates_CommScore ~ "Year 1 Spring Bates Communication Score", P2FallRamos_CommScore ~ "Year 2 Fall Ramos Communication Score", P2FallPayne_CommScore ~ "Year 2 Fall Payne Communication Score", P2SpringHyde_CommScore ~ "Year 2 Spring Hyde Communication Score", P2SpringSnelling_CommScore ~ "Year 2 Spring Snelling Communication Score", P1SprBates_PhysExamScore ~ "Year 1 Spring Bates Physical Exam Score", P1FallBodySys_PhysExamScore ~ "Year 1 Fall Body Physical Exam Score", P2FallRamos_PhysExamScore ~ "Year 2 Fall Physical Exam Score", P2FallPayne_PhysExamScore ~ "Year 2 Fall Payne Physical Exam Score", P2SpringHyde_PhysExamScore ~ "Year 2 Spring Hyde Physical Exam Score", P2SpringSnelling_PhysExamScore ~ "Year 2 Spring Snelling Physical Exam Score", P1SprBates_MedDocScore ~ "Year 1 Spring Bates Medical Doctor Score", P2FallPayne_MedDocScore ~ "Year 2 Fall Payne Medical Doctor Score", P2SpringHyde_MedDocScore ~ "Year 2 Spring Hyde Medical Doctor Score", P2SpringSnelling_MedDocScore ~ "Year 2 Spring Snelling Medical Doctor Score", ResearchID ~ "Research ID")) %>%  modify_caption(glue("Table 3: Data stratified by 2+ missing vs. <=1 missing communication OSCE scores across year 1 and 2 (n = {nrow(OSCE_vis_df)})")) %>% as_flex_table() %>% autofit() %>% width(width = 2.0)
+
+#comm_table
 ```
 
 ```{r determining_patterns_2}
 #===============================================================================
 #creates a visualization of OSCE physical scores stratified by whether or not an individual had 2+ missing scores vs. 1 or fewer missing scores
 
-phys_table <- OSCE_vis_df %>% tbl_summary( by = phys_bin, type = list(c(P1SprBates_CommScore, P2FallRamos_CommScore, P2SpringSnelling_CommScore, P2FallRamos_PhysExamScore) ~ "continuous")) %>%  modify_caption("Figure 4: Data stratified by 2+ missing vs. <=1 missing physical OSCE scores across year 1 and 2") %>% as_flex_table() %>% autofit() %>% width(width = 2.0)
+phys_table <- OSCE_vis_df %>% tbl_summary( by = phys_bin, type = list(c(P1SprBates_CommScore, P2FallRamos_CommScore, P2SpringSnelling_CommScore, P2FallRamos_PhysExamScore) ~ "continuous"), include = -c(comm_bin, med_bin), label = list(CPC_Final_Course_Grade ~ "CPC Final Course Grade", EC_Final_Course_Grade ~ "EC Final Course Grade", HAC_Final_Course_Grade ~ "HAC Final Course Grade", ICAC_Final_Course_Grade ~ "ICAC Final Course Grade", MSK_Final_Course_Grade ~ "MSK Final Course Grade", NC_Final_Course_Grade ~ "NC Final Course Grade", OBG_Final_Course_Grade ~ "OBG Final Course Grade", OPC_Final_Course_Grade ~ "OPC Final Course Grade", PC_Final_Course_Grade ~ "PC Final Course Grade", gender ~ "Gender", STEP1_ExamScore ~ "STEP1 Exam Score", STEP2CK_ExamScore ~ "STEP2 Exam Score", P1SprBates_CommScore ~ "Year 1 Spring Bates Communication Score", P2FallRamos_CommScore ~ "Year 2 Fall Ramos Communication Score", P2FallPayne_CommScore ~ "Year 2 Fall Payne Communication Score", P2SpringHyde_CommScore ~ "Year 2 Spring Hyde Communication Score", P2SpringSnelling_CommScore ~ "Year 2 Spring Snelling Communication Score", P1SprBates_PhysExamScore ~ "Year 1 Spring Bates Physical Exam Score", P1FallBodySys_PhysExamScore ~ "Year 1 Fall Body Physical Exam Score", P2FallRamos_PhysExamScore ~ "Year 2 Fall Physical Exam Score", P2FallPayne_PhysExamScore ~ "Year 2 Fall Payne Physical Exam Score", P2SpringHyde_PhysExamScore ~ "Year 2 Spring Hyde Physical Exam Score", P2SpringSnelling_PhysExamScore ~ "Year 2 Spring Snelling Physical Exam Score", P1SprBates_MedDocScore ~ "Year 1 Spring Bates Medical Doctor Score", P2FallPayne_MedDocScore ~ "Year 2 Fall Payne Medical Doctor Score", P2SpringHyde_MedDocScore ~ "Year 2 Spring Hyde Medical Doctor Score", P2SpringSnelling_MedDocScore ~ "Year 2 Spring Snelling Medical Doctor Score", ResearchID ~ "Research ID")) %>%  modify_caption(glue("Table 4: Data stratified by 2+ missing vs. <=1 missing physical OSCE scores across year 1 and 2 (n = {nrow(OSCE_vis_df)})")) %>% as_flex_table() %>% autofit() %>% width(width = 2.0)
 ```
 
 ```{r determining_patterns_3}
 #===============================================================================
 #creates a visualization of OSCE medical doctor scores stratified by whether or not an individual had 2+ missing scores vs. 1 or fewer missing scores
 
-meddoc_table <- OSCE_vis_df %>% tbl_summary( by = med_bin, type = list(c(P1SprBates_CommScore, P2FallRamos_CommScore, P2SpringSnelling_CommScore, P2FallRamos_PhysExamScore) ~ "continuous")) %>%  modify_caption("Figure 5: Data stratified by 2+ missing vs. <=1 missing medical doctor OSCE scores across year 1 and 2") %>% as_flex_table() %>% autofit() %>% width(width = 2.0)
+meddoc_table <- OSCE_vis_df %>% tbl_summary( by = med_bin, type = list(c(P1SprBates_CommScore, P2FallRamos_CommScore, P2SpringSnelling_CommScore, P2FallRamos_PhysExamScore) ~ "continuous"), include = -c(comm_bin, phys_bin),label = list(CPC_Final_Course_Grade ~ "CPC Final Course Grade", EC_Final_Course_Grade ~ "EC Final Course Grade", HAC_Final_Course_Grade ~ "HAC Final Course Grade", ICAC_Final_Course_Grade ~ "ICAC Final Course Grade", MSK_Final_Course_Grade ~ "MSK Final Course Grade", NC_Final_Course_Grade ~ "NC Final Course Grade", OBG_Final_Course_Grade ~ "OBG Final Course Grade", OPC_Final_Course_Grade ~ "OPC Final Course Grade", PC_Final_Course_Grade ~ "PC Final Course Grade", gender ~ "Gender", STEP1_ExamScore ~ "STEP1 Exam Score", STEP2CK_ExamScore ~ "STEP2 Exam Score", P1SprBates_CommScore ~ "Year 1 Spring Bates Communication Score", P2FallRamos_CommScore ~ "Year 2 Fall Ramos Communication Score", P2FallPayne_CommScore ~ "Year 2 Fall Payne Communication Score", P2SpringHyde_CommScore ~ "Year 2 Spring Hyde Communication Score", P2SpringSnelling_CommScore ~ "Year 2 Spring Snelling Communication Score", P1SprBates_PhysExamScore ~ "Year 1 Spring Bates Physical Exam Score", P1FallBodySys_PhysExamScore ~ "Year 1 Fall Body Physical Exam Score", P2FallRamos_PhysExamScore ~ "Year 2 Fall Physical Exam Score", P2FallPayne_PhysExamScore ~ "Year 2 Fall Payne Physical Exam Score", P2SpringHyde_PhysExamScore ~ "Year 2 Spring Hyde Physical Exam Score", P2SpringSnelling_PhysExamScore ~ "Year 2 Spring Snelling Physical Exam Score", P1SprBates_MedDocScore ~ "Year 1 Spring Bates Medical Doctor Score", P2FallPayne_MedDocScore ~ "Year 2 Fall Payne Medical Doctor Score", P2SpringHyde_MedDocScore ~ "Year 2 Spring Hyde Medical Doctor Score", P2SpringSnelling_MedDocScore ~ "Year 2 Spring Snelling Medical Doctor Score", ResearchID ~ "Research ID")) %>%  modify_caption(glue("Table 5: Data stratified by 2+ missing vs. <=1 missing medical doctor OSCE scores across year 1 and 2 (n = {nrow(OSCE_vis_df)})")) %>% as_flex_table() %>% autofit() %>% width(width = 2.0)
 ```
 
 ```{r creating_OSCE_datasets}
@@ -164,10 +158,6 @@ med_n <- nrow(drop_NA_med)
 per_med <- ((nrow(OSCE_vis_df) - nrow(drop_NA_med))/nrow(OSCE_vis_df))*100
 ```
 
-Based off Figures 3-5 presented in the appendix, the missing OSCE scores (students with 2+ missing scores for each type of exam) can be dropped since it does not appear, across the dataset, that there is some significant trend in the scores between people with vs. without this data. Variation between those with vs. without OSCE scores can be attributed to the difference in sample sizes for those with vs. without OSCE scores, or random chance. Therefore, while entire rows are missing, the reason why those rows are missing does seem to be at random. For the URM variable, 7 individuals declined to answer whether or not they identify as URM. Because these individuals are not being investigated in this analysis, their rows can also be dropped.
-
-Finally, because each OSCE exam type is allowed to vary in number of rows according to whether or not an individual has 2+ missing scores, or <= 1 scores, 3 separate datasets were created to answer the primary research question in this analysis. In these datasets, only the OSCE score of interest, URM, and gender were included. For each dataset, individuals with 2+ missing scores were dropped. After dropping these rows, and other rows mentioned previously, the communication OSCE exam dataset, and the physical OSCE exam dataset both dropped an equal number of rows, with an overall `r per_comm`% reduction in size from the original dataset (n = `r comm_n`). The medical doctor OSCE exam dataset had a smaller reduction in size equal to `r per_med`% (n = `r med_n`). This reduction in size for any of the datasets is not ideal, but given that the data missingness appears to be random, it should not significantly bias the results, but can result in a loss of power. To create a dependent variable for future analyses, the average of each type of OSCE score over time was calculated for each student in each of the three datasets for times where they had data. See Figure 6 below for a summary of the dataset pertaining to communication scores. See Figures 7-8 in the appendix for a summary of the dataset pertaining to the physical and medical doctor OSCE exam scores. 
-
 ```{r calculating_average_OSCE}
 #===============================================================================
 #calculates the averaged communication, physical, and medical doctor scores which will be used in future analyses. 
@@ -181,22 +171,24 @@ drop_NA_med$OSCE_med_exam_avg <- rowMeans(drop_NA_med[,1:4], na.rm=TRUE)
 ```{r OSCE_comm_table}
 #===============================================================================
 #creates a visualization of the communication OSCE dataset
-NA_comm_table <- drop_NA_comm %>% tbl_summary( by = URM, type = list(c(P1SprBates_CommScore, P2FallRamos_CommScore, P2SpringSnelling_CommScore) ~ "continuous")) %>%  modify_caption("Figure 6: Data stratified by URM status for the communication OSCE exam score") %>% as_flex_table() %>% autofit() %>% width(width = 2.0)
-
-NA_comm_table
+NA_comm_table <- drop_NA_comm %>% tbl_summary( by = URM, type = list(c(P1SprBates_CommScore, P2FallRamos_CommScore, P2SpringSnelling_CommScore) ~ "continuous"), label = list(P1SprBates_CommScore ~ "Year 1 Spring Bates Communication Score", P2FallRamos_CommScore ~ "Year 2 Fall Ramos Communication Score", P2FallPayne_CommScore ~ "Year 2 Fall Payne Communication Score", P2SpringHyde_CommScore ~ "Year 2 Spring Hyde Communication Score", P2SpringSnelling_CommScore ~ "Year 2 Spring Snelling Communication Score", gender ~ "Gender", OSCE_comm_exam_avg ~ "OSCE Communication Exam Average"))
+#NA_comm_table
 ```
+
 ```{r OSCE_phys_table}
 #===============================================================================
 #creates a visualization of the physical OSCE dataset
 
-NA_phys_table <- drop_NA_phys %>% tbl_summary( by = URM, type = list(c(P2FallRamos_PhysExamScore) ~ "continuous")) %>%  modify_caption("Figure 7: Data stratified by URM status for the physical OSCE exam score") %>% as_flex_table() %>% autofit() %>% width(width = 2.0)
+NA_phys_table <- drop_NA_phys %>% tbl_summary( by = URM, type = list(c(P2FallRamos_PhysExamScore) ~ "continuous"), label = list(P1SprBates_PhysExamScore ~ "Year 1 Spring Bates Physical Exam Score", P1FallBodySys_PhysExamScore ~ "Year 1 Fall Body Physical Exam Score", P2FallRamos_PhysExamScore ~ "Year 2 Fall Physical Exam Score", P2FallPayne_PhysExamScore ~ "Year 2 Fall Payne Physical Exam Score", P2SpringHyde_PhysExamScore ~ "Year 2 Spring Hyde Physical Exam Score", P2SpringSnelling_PhysExamScore ~ "Year 2 Spring Snelling Physical Exam Score", gender ~ "Gender", OSCE_phys_exam_avg ~ "OSCE Physical Exam Average")) %>%  modify_caption("Table 6: Data stratified by URM status for the physical OSCE exam score") %>% as_flex_table() %>% autofit() %>% width(width = 2.0)
+#NA_phys_table
 ```
 
 ```{r OSCE_meddoc_table}
 #===============================================================================
 #creates a visualization of the medical doctor OSCE dataset
 
-NA_med_table <- drop_NA_med %>% tbl_summary( by = URM, type = list(c(P1SprBates_MedDocScore) ~ "continuous")) %>%  modify_caption("Figure 8: Data stratified by URM status for the physical OSCE exam score") %>% as_flex_table() %>% autofit() %>% width(width = 2.0)
+NA_med_table <- drop_NA_med %>% tbl_summary( by = URM, type = list(c(P1SprBates_MedDocScore) ~ "continuous"), label = list(P1SprBates_MedDocScore ~ "Year 1 Spring Bates Medical Doctor Score", P2FallPayne_MedDocScore ~ "Year 2 Fall Payne Medical Doctor Score", P2SpringHyde_MedDocScore ~ "Year 2 Spring Hyde Medical Doctor Score", P2SpringSnelling_MedDocScore ~ "Year 2 Spring Snelling Medical Doctor Score", gender ~ "Gender", OSCE_med_exam_avg ~ "OSCE Medical Doctor Exam Average")) %>%  modify_caption("Table 7: Data stratified by URM status for the physical OSCE exam score") %>% as_flex_table() %>% autofit() %>% width(width = 2.0)
+#NA_med_table
 ```
 
 ```{r USMLE_called}
@@ -209,15 +201,42 @@ USMLE_clean <- USMLE_clean %>% filter(URM != "Decline to Respond")
 per_USMLE <- ((nrow(USMLE_df) - nrow(USMLE_clean))/nrow(USMLE_clean))*100
 #per_USMLE
 #creates a visualization of the USMLE dataset
-USMLE_table <- USMLE_clean %>% tbl_summary( by = URM ) %>%  modify_caption("Figure 9: Data stratified by URM status for the USMLE Step1 and Step2 scores") %>% as_flex_table() %>% autofit() %>% width(width = 2.0)
+USMLE_table <- USMLE_clean %>% tbl_summary( by = URM , label = list(STEP1_ExamScore ~ "USMLE STEP1 Score", STEP2CK_ExamScore ~ "USMLE STEP2 Score", gender ~ "Gender"))
 ```
 
-For the secondary research question, "Do students who are URM have, on average, different USMLE scores than students who are not URM, controlling for gender?", a 4th dataset was created. This dataset contained Step1 and Step2 USMLE scores, as well as gender and URM. When all rows with missing values, and unknown URM status were dropped, this resulted in a `r per_USMLE`% reduction in the size of the overall dataset (n = `r nrow(USMLE_clean)`). Seeing as how this is a very small reduction in the overall size of the dataset, no further considerations for data missingness must be completed. See Figure 9 below for a summary of this dataset.
+There were 199 students included in the original dataset. The dataset was collected from different sources, and combined using the student IDs of the students in the study. Of the 52 original variables, the following were selected to answer the research questions of interest: gender (categorical), CUSOM URM status (categorical), USMLE Step 1 and 2 scores (continuous), and OSCE scores for the physical exam, communication exam, and the medical doctor exam across years 1 and 2 (continuous).
 
-```{r USMLE_table}
+During data cleaning, the missing OSCE scores (students with 2+ missing scores for each type of exam) were dropped from each OSCE score type. Additionally, students without a defined URM status were dropped. See the appendix for a detailed explanation of this process. 
+
+Because each OSCE exam type is allowed to vary in number of rows according to whether or not an individual has 2+ missing scores, or $\leq$ 1 scores, 3 separate datasets were created to answer the primary research question in this analysis. In these datasets, only the OSCE score of interest, URM, and gender were included. After dropping the rows described above, the communication OSCE exam dataset, and the physical OSCE exam dataset both dropped an equal number of rows, with an overall `r round(per_comm, digits = 2)`% reduction in size from the original dataset (n = `r comm_n`). The medical doctor OSCE exam dataset had a smaller reduction in size equal to `r round(per_med, digits = 2)`% (n = `r med_n`). This reduction in size for any of the datasets is not ideal, but given that the data missingness appears to be random, it should not significantly bias the results, but can result in a loss of power. To create a dependent variable for future analyses, the average of each type of OSCE score over time was calculated for each student in each of the three datasets for times where they had data. See Table 1 below for a summary of the dataset pertaining to communication scores. See Tables 6-7 in the appendix for a summary of the dataset pertaining to the physical and medical doctor OSCE exam scores. 
+
+For the secondary research question, "Do students who are URM have, on average, different USMLE scores than students who are not URM, controlling for gender?", a fourth dataset was created. This dataset contains Step1 and Step2 USMLE scores, as well as gender and URM status. When all rows described previously were dropped, and all missing USMLE scores were dropped, this resulted in a `r round(per_USMLE, digits = 2)`% reduction in the size of the overall dataset (n = `r nrow(USMLE_clean)`). Seeing as how this is a very small reduction in the overall size of the dataset, no further considerations for data missingness must be completed. See Table 1 below for a summary of this dataset.
+
+```{r Table1}
 #===============================================================================
-USMLE_table
+#the following code creates table 1
+tbl_merge(list(NA_comm_table, USMLE_table), tab_spanner = c("OSCE Communication Scores", "USMLE Scores")) %>% modify_caption(glue("Table 1: Data stratified by URM status for the communication OSCE exam scores (n = {comm_n}) and USMLE scores (n = {nrow(USMLE_clean)})")) %>% as_flex_table() %>% autofit() %>% width(width = 1.0)
 ```
+
+## Statistical Methods
+
+At the beginning of this report, several research questions of interest were posed:
+
+Are OSCE scores for URM students different from students who are not URM?
+
+Do URM students have, on average, different USMLE scores than students who are not URM?
+
+To test the first question, linear regression was used since we are interested in the relationship between a continuous outcome and categorical predictors. To do this, 3 models were fit using the averages of the physical, communication, and medical doctor OSCE scores over time as our outcomes of interest. The primary characteristic used in this model was a categorical variable describing whether a student is URM. In addition, gender was included as a potential precision variable (since it could reasonably be related to score but not URM status) which may help the model with its predictions. These three linear regressions were grouped together, and a family-wise error rate (FWER)  correction, a Bonferroni correction, was applied to them. This helps to reduce Type 1 Error, or it reduces the chance of a false positive. To do this, the $\alpha$ threshold of 0.05 was divided by the number of variables (tests) used in the models. Therefore, the threshold for significance post correction for the OSCE scores = 0.05/6 or 0.0083.
+
+To test the second question, linear regression was used for the same reasons stated above. To do this, 2 models were fit using the USMLE Step 1 scores as the outcome for one, and the USMLE step 2 scores as the outcome for the other. URM status and gender were used in the model to predict these scores. Similar to before, a Bonferroni correction was applied to this family of tests, making the new threshold for significance = 0.05/4 or 0.0125. 
+
+To properly assess the results of linear regression, there are a few assumptions that must be met in order to trust the results of the analysis. These assumptions can best be explained with the acronym LINER: Linearity, Independence, Normality of residuals, Equal variances of residuals (Homoscedasticity), and Random sampling. There is no direct way to test for independence or random sampling of the data. To test the remaining assumptions, linearity, normality of residuals, equal variances of residuals, diagnostic plots were created as seen in the appendix. 
+
+Starting with the OSCE scores, there are no issues with heteroscedasticity, linearity, or normality for the OSCE Physical Exam Linear Regression. Additionally, there are no issues with heteroscedasticity, or linearity, for the OSCE communication exam linear regression model, however, there does appear to be issues regarding the normality of the residuals. There is significant left skew. This was addressed using a log transform on the OSCE communication score. To keep interpretations consistent across the models, a log transformation was applied to all of the models. Finally, there are no issues with heteroscedasticity, or linearity, for the OSCE Medical Doctor Physical Exam Linear Regression, however, there does appear to be issues regarding normality of residuals. There is significant left skew.
+
+Moving on to the STEP1 USMLE Linear Regression, the assumptions for linear regressions have been met across both models. Neither one appears to have issues with heteroscedasticity, linearity, or normality.  
+
+## Results
 
 ```{r OSCE_boxplots}
 #===============================================================================
@@ -236,38 +255,28 @@ step2 <- ggplot(data = USMLE_clean, aes(x = factor(URM), y = STEP2CK_ExamScore))
 figure10 <- phys|comm|med|step1|step2
 
 figure10 + plot_annotation(
-  title = 'Figure 10: Boxplots Describing URM status vs. OSCE and USMLE Scores'
+  title = 'Figure 1: Boxplots Describing URM status vs. OSCE and USMLE Scores'
 )
 ```
 
-From the box plots presented above, Figure 10, it appears that students who identify as URM tend to have slightly lower OSCE scores across all versions of the OSCE test, and lower Step1 and Step2 USMLE scores. 
-
-## Statistical Methods
-
-At the beginning of this report, several research questions of interest were posed:
-
-Are pre-clinical Objective Structured Clinical Skills Examination (OSCE) scores for URM students different from students who are not URM?
-
-Do URM students have, on average, different USMLE scores than students who are not URM?
-
-To test the first question, linear regression seems to be a good choice since we are interested in the relationship between a continuous outcome and categorical predictors. To do this, 3 models will be fit using the averages of the physical, communication, and medical doctor OSCE scores over time as our outcomes of interest. The primary predictor used in this model will be a categorical variable describing whether a student is URM. In addition, gender will be included as a potential precision variable (Since it could reasonably be related to score but not URM status) which may help the model with its predictions. These two linear regressions will be grouped together, and a family-wise error rate (FWER) correction will be applied to the both of them, such as the Bonferroni correction. This helps to reduce Type 1 Error, or it reduces the chance of a false positive.
-
-To test the second question, linear regression also seems to be a good choice here since we are interested in the relationship between a continuous outcome and categorical predictors. To do this, 2 models will be fit using the USMLE Step 1 scores as the outcome for one, and the USMLE step 2 scores as the outcome for the other. The primary predictor will be the categorical URM variable, and a covariate will be the categorical gender variable. Similar to before, a FWER correction will also be applied to this family of tests. 
-
-## Results
-
-In linear regression, there are a few assumptions that must be met in order to trust the results of the analysis. These assumptions can best be explained with the acronym LINER: Linearity, Independence, Normality of residuals, Equal variances of residuals (Homoscedasticity), and Random sampling. There is no direct way to test or independence or random sampling of the data. To test the remaining assumptions, linearity, normality of residuals, equal variances of residuals, diagnostic plots can be created as seen in the appendix. 
+From the box plots presented above, Figure 1, it appears that students who identify as URM tend to have slightly lower OSCE scores across all versions of the OSCE test, and lower Step1 and Step2 USMLE scores. This can be confirmed using the linear regression models used in this analysis. 
 
 ```{r STEP1_lm}
 #===============================================================================
 #colnames(final_df)
-step1_ln_lm <- lm(log(STEP1_ExamScore) ~ factor(URM) + factor(gender), data = USMLE_clean)
 step1_lm <- lm(STEP1_ExamScore ~ factor(URM) + factor(gender), data = USMLE_clean)
-#summary(step1_ln_lm)
-#(1-exp(-0.047329))*100
-#confint(step1_ln_lm)
-#(1-exp(-0.07485744))*100
-#(1-exp(-0.01980121))*100
+#summary(step1_lm)
+#confint(step1_lm)
+
+p_step1 <- ifelse(summary(step1_lm)$coefficients["factor(URM)URM Student", "Pr(>|t|)"] < 0.001, "<0.001", summary(step1_lm)$coefficients["factor(URM)URM Student"])
+#summary(step1_lm)$coefficients["factor(URM)URM Student", "Pr(>|t|)"]
+
+step1_est <- summary(step1_lm)$coefficients["factor(URM)URM Student", "Estimate"]
+
+ci <- confint(step1_lm)
+
+step_l <- ci["factor(URM)URM Student", 1]
+step_h <- ci["factor(URM)URM Student", 2]
 ```
 
 ```{r STEP2_lm}
@@ -275,53 +284,104 @@ step1_lm <- lm(STEP1_ExamScore ~ factor(URM) + factor(gender), data = USMLE_clea
 step2_lm <- lm(STEP2CK_ExamScore ~ factor(URM) + factor(gender), data = USMLE_clean)
 #summary(step2_lm)
 #confint(step2_lm)
+
+p_step2 <- ifelse(summary(step2_lm)$coefficients["factor(URM)URM Student", "Pr(>|t|)"] < 0.001, "<0.001", summary(step2_lm)$coefficients["factor(URM)URM Student"])
+#summary(step2_lm)$coefficients["factor(URM)URM Student", "Pr(>|t|)"]
+step2_est <- summary(step2_lm)$coefficients["factor(URM)URM Student", "Estimate"]
+
+ci <- confint(step2_lm)
+
+step2_l <- ci["factor(URM)URM Student", 1]
+step2_h <- ci["factor(URM)URM Student", 2]
 ```
 
 ```{r OSCE_phys_lm}
 #===============================================================================
 OSCE_phys_lm <- lm(OSCE_phys_exam_avg ~ factor(URM) + factor(gender), data = drop_NA_phys)
-#summary(OSCE_phys_lm)
-#confint(OSCE_phys_lm)
+OSCE_phys_ln_lm <- lm(log(OSCE_phys_exam_avg) ~ factor(URM) + factor(gender), data = drop_NA_phys)
+#summary(OSCE_phys_ln_lm)
+p_phys <- summary(OSCE_phys_ln_lm)$coefficients["factor(URM)URM Student", "Pr(>|t|)"]
+phys_est <- summary(OSCE_phys_ln_lm)$coefficients["factor(URM)URM Student", "Estimate"]
+phys_res <- (1-exp(phys_est))*100
+
+ci <- confint(OSCE_phys_ln_lm)
+#ci
+
+p_l <- ci["factor(URM)URM Student", 1]
+#p_l
+p_h <- ci["factor(URM)URM Student", 2]
+#p_h
+
+phys_low <- (exp(p_l)-1)*100
+phys_high <- (exp(p_h)-1)*100
 ```
 
 ```{r OSCE_comm_lm}
 #===============================================================================
 OSCE_comm_lm <- lm(OSCE_comm_exam_avg ~ factor(URM) + factor(gender), data = drop_NA_comm)
 OSCE_comm_ln_lm <- lm(log(OSCE_comm_exam_avg) ~ factor(URM) + factor(gender), data = drop_NA_comm)
-#summary(OSCE_comm_ln_lm)
-#(exp(-0.007125)-1)*100
-#confint(OSCE_comm_ln_lm)
-#(exp(-0.02485512)-1)*100
+p_comm <- summary(OSCE_comm_ln_lm)$coefficients["factor(URM)URM Student", "Pr(>|t|)"]
+comm_est <- summary(OSCE_comm_ln_lm)$coefficients["factor(URM)URM Student", "Estimate"]
+comm_res <- (1-exp(comm_est))*100
 
-#(exp(0.010604339)-1)*100
+ci <- confint(OSCE_comm_ln_lm)
+#ci
+
+c_l <- ci["factor(URM)URM Student", 1]
+#c_l
+c_h <- ci["factor(URM)URM Student", 2]
+#c_h
+
+comm_low <- (exp(c_l)-1)*100
+comm_high <- (exp(c_h)-1)*100
 ```
 
 ```{r OSCE_med_lm}
 #===============================================================================
 OSCE_med_lm <- lm(OSCE_med_exam_avg ~ factor(URM) + factor(gender), data = drop_NA_med)
 OSCE_med_ln_lm <- lm(log(OSCE_med_exam_avg) ~ factor(URM) + factor(gender), data = drop_NA_med)
-#summary(OSCE_med_lm)
-#confint(OSCE_med_lm)
+p_med <- summary(OSCE_med_ln_lm)$coefficients["factor(URM)URM Student", "Pr(>|t|)"]
+med_est <- summary(OSCE_med_ln_lm)$coefficients["factor(URM)URM Student", "Estimate"]
+med_res <- (1-exp(med_est))*100
+
+ci <- confint(OSCE_med_ln_lm)
+#ci
+
+m_l <- ci["factor(URM)URM Student", 1]
+#m_l
+m_h <- ci["factor(URM)URM Student", 2]
+#m_h
+
+med_low <- (exp(m_l)-1)*100
+med_high <- (exp(m_h)-1)*100
 ```
 
-For the  STEP1 USMLE Linear Regression, the assumptions for linear regression have mostly been met. There appears to be no heteroscedasticity, or issues with linearity as seen in the figures in the appendix. However, the histogram of the residuals appears to be left skewed. To address this, a log transformation was applied to the outcome (USMLE STEP1 Scores.) Based off the diagnostic plots presented in the appendix, for the STEP2 USMLE Linear Regression, it appears that all assumptions for this linear regression have been met. There appears to be no issues with linearity, heteroscedasticity, or normality. 
+After adjusting for gender, a URM student at CUSOM will receive, on average, an OSCE physical exam score that is `r round(phys_res,digits = 2)`% smaller than their non-URM peers. After implementing a Bonferroni correction, this relationship is insignificant with a p-value = `r round(p_phys, digits = 2)` (95% CI: `r round(phys_low, digits = 2)`%, `r round(phys_high, digits = 2)`%). After adjusting for gender, a URM student at CUSOM will receive, on average, an OSCE communication exam score that is `r round(comm_res,digits = 2)`% smaller less than their non-URM peers. After implementing a Bonferroni correction, this relationship is insignificant with a p-value = `r round(p_comm, digits = 2)` (95% CI: `r round(comm_low, digits = 2)`%, `r round(comm_high, digits = 2)`%). After adjusting for gender, a URM student at CUSOM will receive, on average, an OSCE medical doctor exam score that is `r round(med_res,digits = 2)`% smaller than their non-URM peers. After implementing a Bonferroni correction, this relationship is insignificant with a p-value = `r round(p_med, digits = 2)` (95% CI: `r round(med_low, digits = 2)`%, `r round(med_high, digits = 2)`%).
 
-Moving on to the OSCE scores, there are no issues with heteroscedasticity, linearity, or normality for the OSCE Physical Exam Linear Regression. Additionally, there are no issues with heteroscedasticity, or linearity, for the OSCE communication exam linear regression model, however, there does appear to be issues regarding the normality of the residuals. There is significant left skew. This was addressed using a log transform on the OSCE communication score. See the appendix for the diagnostic plots. There are no issues with heteroscedasticity, or linearity, for the OSCE Medical Doctor Physical Exam Linear Regression, however, there does appear to be issues regarding normality of residuals. There is significant left skew. This was addressed using a log transform on the OSCE communication score. However, that appears to somehow have only made the skew worse. Therefore, this model was left as-is, but the results of the model should be considered carefully. 
-
-Based off the above models, here are the interpretations of the results. Holding gender constant, a URM student at CUSOM will receive, on average, a STEP1 USMLE score that is 4.6% smaller than their non-URM peers. After implementing a Bonferroni correction, or, using a smaller p-value threshold for significance equal to 0.05/4 or 0.0125, this relationship is still significant, with a p-value = 0.000847 (95% CI: -7.212%, -1.961%). Holding gender constant, a URM student at CUSOM will receive, on average, a STEP2 USMLE score that is 8.2 points less than their non-URM peers. Post Bonferroni correction, this relationship is significant with a p-value = 0.000161 (95% CI: -12.406, -4.002). 
-
-Holding gender constant, a URM student at CUSOM will receive, on average, an OSCE physical exam score that is 1.65 points less than their non-URM peers. After implementing a Bonferroni correction, and setting the threshold for significance = 0.05/6, or p-value = 0.0083, this relationship is insignificant with a p-value = 0.0386 (95% CI: -3.218, -0.088). Holding gender constant, a URM student at CUSOM will receive, on average, an OSCE communication exam score that is 0.71% smaller than their non-URM peers. After implementing a Bonferroni correction, this relationship is insignificant with a p-value = 0.4283 (95% CI: -2.455%, 1.066%). Holding gender constant, a URM student at CUSOM will receive, on average, an OSCE medical doctor exam score that is 1.74 points less than their non-URM peers. After implementing a Bonferroni correction, this relationship is insignificant with a p-value = 0.0526 (95% CI: -3.503, 0.020).
+  For the USMLE models, here are the interpretations of the results: After adjusting for gender, a URM student at CUSOM will receive, on average, a STEP1 USMLE score `r round(-1*step1_est, digits = 2)` points less than their non-URM peers. This relationship is still significant after a Bonferroni correction, with a p-value = `r p_step1` (95% CI: `r round(step_l, digits = 2)`,  `r round(step_h, digits = 2)`). After adjusting for gender, a URM student at CUSOM will receive, on average, a STEP2 USMLE score that is `r round(-1*step2_est, digits = 2)` points less than their non-URM peers. Post Bonferroni correction, this relationship is significant with a p-value  = `r p_step2` (95% CI: `r round(step2_l, digits = 2)`,  `r round(step2_h, digits = 2)`). 
 
 ## Conclusion
 
-Based off the analysis provided above, it appears that there is ample evidence that there is some kind of bias against URM students during their USMLE examinations. They consistently achieve lower scores than their peers. In contrast, there is not enough evidence to support the idea that there is some kind of bias against URM students during their OSCE examinations. There does appear to be some sort of negative trend, however this trend is not as strong as the relationship between the USMLE scores and the URM status of a student. Moving forward, continuing to collect data on students over time will provide more evidence for, or against, bias against URM students during their OSCE examinations. 
+Based off the analysis provided above, it appears that there is ample evidence that there is some kind of negative association between scores on USMLE exams and URM students. URM students consistently achieved lower scores than their non-URM peers. Based off the fact that previous studies have determined that this is due to negative bias towards URM students, this could be another example of bias against URM students. In contrast, there is not enough evidence to support the idea that there is some kind of bias against URM students during their OSCE examinations. There does appear to be some sort of negative trend, however this trend is not as strong as the relationship between the USMLE scores and the URM status of a student. Moving forward, continuing to collect data on students over time will provide more evidence for, or against, bias against URM students during their OSCE examinations. 
 
+
+## Appendix
+
+### Data Cleaning Process: 
+
+Upon initial examination of the data, it appeared that the data had NMAR (not missing at random) values. It was observed that the AAC and RCC final clerkship grades were missing nearly 90% of their data. See appendix Table 1. In addition, these columns are missing data in the exact same locations, which implies some pattern to their missingness. This stands in contrast to the rest of the data, which has approximately 20% missingness, or less, on a column by column basis.
+
+It was also noticed that students missing their OSCE scores also were missing their AAC and RCC values. See appendix Table 2. A reasonable explanation for this pattern of missingness is that two separate data sets were combined into this current data set, where some students were missing their AAC and RCC clinical grade scores, but had their OSCE scores in one of the data sets.
+
+This observation of the AAC and RCC clerkship scores led to further investigation of the missing OSCE rows. To interrogate whether these entire rows appear to be missing at random, or whether there is some relationship between who is missing the data, and who is not, tables describing the data stratified based off of whether or not an individual had 2+ missing scores vs. 1 or fewer missing scores for each OSCE exam type was created. This was done because the PI indicated that this would satisfy his needs for this analysis. 
+
+Based off Tables 3-5 presented in the appendix, the missing OSCE scores (students with 2+ missing scores for each type of exam) can be dropped since it does not appear, across the dataset, that there is some significant trend in the scores between people with vs. without this data. Variation between those with vs. without OSCE scores can be attributed to the difference in sample sizes for those with vs. without OSCE scores, or random chance. Therefore, while entire rows are missing, the reason why those rows are missing does seem to be at random. For the URM variable, 7 individuals declined to answer whether or not they identify as URM. Because these individuals are not being investigated in this analysis, their rows can also be dropped.
 
 ## Figure Appendix
 
 ```{r percent_missing}
 #===============================================================================
-colnames(na_df)<- "Figure 1: Percent Missingness"
+colnames(na_df)<- glue("Table 1: Percent Missingness (n = {nrow(select_df)})")
 kable(na_df)
 #confirms that the AAC_Final_Course_Grade values and the RCC_Final_Course_Grade values are not missing at random.
 #is.na(df$AAC_Final_Course_Grade) == is.na(df$RCC_Final_Course_Grade)
@@ -331,7 +391,7 @@ kable(na_df)
 #===============================================================================
 select_df <- select_df %>% mutate(missing_comm_OSCE = ifelse(is.na(P1SprBates_CommScore), "Missing Comm OSCE", "Not Missing Comm OSCE"))
 
-select_df %>% tbl_summary(include = c("AAC_Final_Course_Grade", "RCC_Final_Course_Grade"), by = missing_comm_OSCE) %>%  modify_caption("Figure 2: Data stratified by missing vs. non-missing comm OSCE scores for P1") %>% as_flex_table() %>% set_table_properties("autofit")
+select_df %>% tbl_summary(include = c("AAC_Final_Course_Grade", "RCC_Final_Course_Grade"), by = missing_comm_OSCE) %>%  modify_caption(glue("Table 2: Data stratified by missing vs. non-missing comm OSCE scores for P1 (n = {nrow(select_df)})")) %>% as_flex_table() %>% set_table_properties("autofit")
 ```
 
 ```{r comm_table}
@@ -362,10 +422,9 @@ NA_med_table
 ```{r STEP1_diagnostic_plots}
 #===============================================================================
 par(mfrow = c(2,2))
-plot(step1_lm, which = 1, main = "ln(STEP1 USMLE Score)")
-plot(step1_lm, which = 2, main = "ln(STEP1 USMLE Score)")
+plot(step1_lm, which = 1, main = "STEP1 USMLE Score")
+plot(step1_lm, which = 2, main = "STEP1 USMLE Score")
 hist(resid(step1_lm), breaks = 10, main = "STEP1 USMLE Score\n Residuals Histogram")
-hist(resid(step1_ln_lm), breaks = 10, main = "ln(STEP1 USMLE Score)\n Residuals Histogram")
 ```
 
 ```{r STEP2_diagnostic_plots}
@@ -382,7 +441,9 @@ par(mfrow = c(2,2))
 plot(OSCE_phys_lm, which = 1, main = "Physical OSCE Score")
 plot(OSCE_phys_lm, which = 2, main = "Physical OSCE Score")
 hist(resid(OSCE_phys_lm), breaks = 10, main = "Physical OSCE Score\n Residuals Histogram")
+hist(resid(OSCE_phys_ln_lm), breaks = 10, main = "ln(Physical OSCE Score)\n Residuals Histogram")
 ```
+
 
 ```{r Communication_OSCE_diagnostic_plots}
 #===============================================================================
